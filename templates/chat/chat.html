@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="chat-wrapper d-flex justify-content-center mt-4">
+    <div class="chat-box card shadow" style="width: 600px; border-radius: 12px;">
+
+        <!-- Header -->
+        <div class="card-header bg-primary text-white" style="border-radius: 12px 12px 0 0;">
+            <h4 class="mb-0">{{ user.username }} Chat with {{ r.username }}</h4>
+        </div>
+
+        <!-- Messages Area -->
+        <div id="chatBox" class="p-3"
+             style="height: 420px; overflow-y: auto; background: #eef2f7;">
+            {% for message in messages %}
+                {% if message.sender == request.user %}
+                    <!-- Sender -->
+                    <div class="d-flex justify-content-end my-2 message">
+                        <div class="p-2 px-3 text-white"
+                             style="background:#0d6efd; border-radius:18px; max-width:70%;">
+                            {{ message.content }}
+                            <div class="text-end">
+                                <small class="text-light">{{ message.timestamp|date:"H:i" }}</small>
+                            </div>
+                        </div>
+                    </div>
+                {% else %}
+                    <!-- Receiver -->
+                    <div class="d-flex justify-content-start my-2 message">
+                        <div class="p-2 px-3"
+                             style="background:green; border-radius:18px; max-width:70%; border:1px solid #ddd;">
+                            {{ message.content }}
+                            <div class="text-start">
+                                <small class="text-white">{{ message.timestamp|date:"H:i" }}</small>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+
+        <!-- Message Form -->
+        <div class="card-footer bg-white" style="border-radius: 0 0 12px 12px;">
+            <form method="post" id="messageForm" class="d-flex">
+                {% csrf_token %}
+                <input type="text" id="messageInput" name="msg" class="form-control me-2"
+                       placeholder="Type your message..." required>
+                <button class="btn btn-primary px-4" type="submit">Send</button>
+            </form>
+        </div>
+
+    </div>
+</div>
+
+<!-- Auto Scroll + Live Fetch -->
+<script>
+    const chatBox = document.getElementById("chatBox");
+    chatBox.scrollTop = chatBox.scrollHeight;
+
+    let isUserScrolling = false;
+    let isFirstLoad = true;
+
+    chatBox.addEventListener('scroll', () => {
+        isUserScrolling =
+            chatBox.scrollTop + chatBox.clientHeight < chatBox.scrollHeight - 50;
+    });
+
+    function fetchMessages() {
+        fetch('/chat/{{ r.username }}/get_messages/')
+            .then(res => res.json())
+            .then(data => {
+                const currentCount = chatBox.querySelectorAll('.message').length;
+
+                if (data.messages.length !== currentCount) {
+                    chatBox.innerHTML = '';
+
+                    data.messages.forEach(msg => {
+                        const msgDiv = document.createElement('div');
+                        msgDiv.classList.add('message', 'my-2');
+
+                        if (msg.sender === "{{ request.user.username }}") {
+                            msgDiv.classList.add('d-flex', 'justify-content-end');
+                            msgDiv.innerHTML = `
+                                <div class="p-2 px-3 text-white"
+                                     style="background:#0d6efd; border-radius:18px; max-width:70%;">
+                                    ${msg.content}
+                                    <div class="text-end">
+                                        <small class="text-light">${msg.timestamp}</small>
+                                    </div>
+                                </div>`;
+                        } else {
+                            msgDiv.classList.add('d-flex', 'justify-content-start');
+                            msgDiv.innerHTML = `
+                                <div class="p-2 px-3"
+                                     style="background:green; border-radius:18px; max-width:70%; border:1px solid #ddd;">
+                                    ${msg.content}
+                                    <div class="text-start">
+                                        <small class="text-white">${msg.timestamp}</small>
+                                    </div>
+                                </div>`;
+                        }
+
+                        chatBox.appendChild(msgDiv);
+                    });
+
+                    if (isFirstLoad || !isUserScrolling) {
+                        chatBox.scrollTop = chatBox.scrollHeight;
+                        isFirstLoad = false;
+                    }
+                }
+            })
+            .catch(err => console.error("Fetch error:", err));
+    }
+
+    window.onload = function () {
+        fetchMessages();
+        chatBox.scrollTop = chatBox.scrollHeight;
+    };
+
+    setInterval(fetchMessages, 1000);
+
+    // Send Message
+    document.getElementById("messageForm").onsubmit = function (event) {
+        event.preventDefault();
+
+        const msgInput = document.getElementById("messageInput");
+        const msg = msgInput.value.trim();
+
+        if (msg !== "") {
+            fetch("", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": "{{ csrf_token }}",
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                body: `msg=${encodeURIComponent(msg)}`
+            })
+                .then(() => {
+                    msgInput.value = "";
+                    fetchMessages();
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                })
+                .catch(err => console.error("Send error:", err));
+        }
+    };
+</script>
+
+{% endblock %}
+
+
+
+
